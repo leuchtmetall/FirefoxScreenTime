@@ -9,7 +9,8 @@ export function transitionTabState(
 ): TabTrackingState {
   const direct = isTrackedUrl(url, hostnames);
   const inherited = typedNavigation && !direct ? false : (previous?.inherited ?? false);
-  const excluded = previous?.excluded ?? false;
+  // Typing a tracked URL is a deliberate visit to a tracked site, so it ends a manual exclusion.
+  const excluded = typedNavigation && direct ? false : (previous?.excluded ?? false);
   return { inherited, excluded, tracked: !excluded && (direct || inherited) };
 }
 

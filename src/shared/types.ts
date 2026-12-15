@@ -25,7 +25,7 @@ export interface DailyUsage {
 
 export interface TabTrackingState {
   inherited: boolean;
-  /** Manually removed from tracking by the user; persists across navigations for the tab's lifetime. */
+  /** Manually removed from tracking by the user; persists across navigations until a tracked URL is typed. */
   excluded: boolean;
   tracked: boolean;
 }

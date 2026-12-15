@@ -60,6 +60,24 @@ describe("tab tracking transitions", () => {
     });
   });
 
+  test("typing a configured URL into an excluded tab tracks it again", () => {
+    const excluded = { inherited: false, excluded: true, tracked: false };
+    expect(transitionTabState(excluded, "https://example.com", configured, true)).toEqual({
+      inherited: false,
+      excluded: false,
+      tracked: true,
+    });
+  });
+
+  test("typing a non-tracked URL into an excluded tab keeps it excluded", () => {
+    const excluded = { inherited: true, excluded: true, tracked: false };
+    expect(transitionTabState(excluded, "https://another.test", configured, true)).toEqual({
+      inherited: false,
+      excluded: true,
+      tracked: false,
+    });
+  });
+
   test("a manually tracked tab behaves like an inherited one", () => {
     const manual = trackTabManually();
     expect(manual.tracked).toBe(true);

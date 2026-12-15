@@ -299,6 +299,9 @@ async function setTabState(
   if (previous?.inherited !== next.inherited) {
     await persistTabFlag(tabId, TAB_INHERITED_KEY, next.inherited);
   }
+  if (previous?.excluded !== next.excluded) {
+    await persistTabFlag(tabId, TAB_EXCLUDED_KEY, next.excluded);
+  }
 }
 
 async function selectActiveTab(windowId: number): Promise<void> {

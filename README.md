@@ -47,7 +47,7 @@ Alternatively, build with `bun run build`, open `about:debugging#/runtime/this-f
 - Configured hostnames include their subdomains and share one daily allowance.
 - A new tab opened by a tracked tab inherits tracking, including across ordinary navigations.
 - Typing a non-tracked URL into an inherited tab removes its inherited tracking.
-- The popup's **Stop tracking this tab** button removes the current tab from tracking for the rest of its lifetime (including later navigations to tracked sites); **Track this tab again** undoes it.
+- The popup's **Stop tracking this tab** button removes the current tab from tracking, including across later navigations to tracked sites via links, until a tracked URL is typed into the address bar; **Track this tab again** also undoes it.
 - On an untracked tab, the same button reads **Track this tab** and starts tracking it whatever its URL. Such a tab behaves like one opened from a tracked tab: it stays tracked across ordinary navigations until a non-tracked URL is typed into it.
 - At the limit, an opaque overlay blocks interaction and visibility without replacing or unloading the document.
 - The overlay can add 5 or 15 minutes, or disable blocking until local midnight.
