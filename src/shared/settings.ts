@@ -1,9 +1,7 @@
-import { DEFAULT_SETTINGS } from "./constants.ts";
+import { DEFAULT_SETTINGS, MAX_DAILY_LIMIT_MINUTES } from "./constants.ts";
 import { isLimitMode } from "./modes.ts";
 import type { LimitMode, Settings } from "./types.ts";
 import { normalizeHostnames } from "./urls.ts";
-
-const MAX_DAILY_LIMIT_MINUTES = 1_440;
 
 /** Checks and normalizes settings from storage or a request; throws a user-facing error if invalid. */
 export function validateSettings(candidate: unknown): Settings {

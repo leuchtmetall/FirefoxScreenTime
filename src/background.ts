@@ -13,6 +13,7 @@ import {
 } from "./shared/activity.ts";
 import {
   DEFAULT_SETTINGS,
+  ignore,
   MS_PER_MINUTE,
   STORAGE_BLOCK_ALL_KEY,
   STORAGE_BLOCK_TRACKED_KEY,
@@ -81,8 +82,6 @@ let activeStartedAt: number | undefined;
 let lastAccountingAt = Date.now();
 let queue: Promise<unknown> = Promise.resolve();
 
-const ignore = (): undefined => undefined;
-
 function enqueue<T>(operation: () => Promise<T>): Promise<T> {
   const result = queue.then(operation, operation);
   queue = result.then(
@@ -115,8 +114,9 @@ async function initialize(): Promise<void> {
   blockTracked = stored[STORAGE_BLOCK_TRACKED_KEY] === true;
   const storedUsage = stored[STORAGE_USAGE_KEY] as DailyUsage | undefined;
 
-  if (stored[STORAGE_SETTINGS_KEY] !== undefined)
+  if (stored[STORAGE_SETTINGS_KEY] !== undefined) {
     settings = validateSettings(stored[STORAGE_SETTINGS_KEY]);
+  }
   usage = rollUsageToNow(storedUsage ?? freshDailyUsage(now), now);
   // The day changed while the browser was closed.
   if (storedUsage && storedUsage.dayKey !== usage.dayKey) beginNewDay();
@@ -302,12 +302,11 @@ async function setTabState(
   const previous = tabStates.get(tabId);
   const next = transitionTabState(previous, url, settings.trackedHostnames, typedNavigation);
   tabStates.set(tabId, next);
-  if (previous?.inherited !== next.inherited) {
-    await persistTabFlag(tabId, TAB_INHERITED_KEY, next.inherited);
-  }
-  if (previous?.excluded !== next.excluded) {
-    await persistTabFlag(tabId, TAB_EXCLUDED_KEY, next.excluded);
-  }
+  await Promise.all([
+    previous?.inherited !== next.inherited &&
+      persistTabFlag(tabId, TAB_INHERITED_KEY, next.inherited),
+    previous?.excluded !== next.excluded && persistTabFlag(tabId, TAB_EXCLUDED_KEY, next.excluded),
+  ]);
 }
 
 async function selectActiveTab(windowId: number): Promise<void> {
@@ -359,16 +358,14 @@ async function setBlockTracked(enabled: boolean): Promise<void> {
 }
 
 async function setTabExclusion(tabId: number, excluded: boolean): Promise<void> {
-  if (excluded && settings.limitMode === "superstrict") {
-    throw new Error("Superstrict mode doesn't allow removing tabs from tracking.");
-  }
-  // Strict mode only guards the limit itself: while time remains, the tab may still leave tracking.
-  if (
-    excluded &&
-    settings.limitMode === "strict" &&
-    isDailyBlocked(usage, settings.dailyLimitMinutes)
-  ) {
-    throw new Error("Strict mode doesn't allow removing tabs from tracking once time is up.");
+  if (excluded) {
+    if (settings.limitMode === "superstrict") {
+      throw new Error("Superstrict mode doesn't allow removing tabs from tracking.");
+    }
+    // Strict mode only guards the limit itself: while time remains, the tab may still leave tracking.
+    if (settings.limitMode === "strict" && isDailyBlocked(usage, settings.dailyLimitMinutes)) {
+      throw new Error("Strict mode doesn't allow removing tabs from tracking once time is up.");
+    }
   }
   const tab = await browser.tabs.get(tabId);
   tabStates.set(
@@ -415,9 +412,14 @@ async function resetToday(): Promise<void> {
 }
 
 /** Requests cross a messaging boundary, so their fields are checked at runtime despite their static types. */
-function requireType<T>(value: unknown, type: "boolean" | "number", message: string): T {
-  if (typeof value !== type) throw new Error(message);
-  return value as T;
+function requireBoolean(value: unknown, message: string): boolean {
+  if (typeof value !== "boolean") throw new Error(message);
+  return value;
+}
+
+function requireNumber(value: unknown, message: string): number {
+  if (typeof value !== "number") throw new Error(message);
+  return value;
 }
 
 async function applyRequest(
@@ -427,20 +429,16 @@ async function applyRequest(
     case "save-settings":
       return saveSettings(request.settings);
     case "set-block-all":
-      return setBlockAll(
-        requireType<boolean>(request.enabled, "boolean", "Invalid block-everything request."),
-      );
+      return setBlockAll(requireBoolean(request.enabled, "Invalid block-everything request."));
     case "set-block-tracked":
-      return setBlockTracked(
-        requireType<boolean>(request.enabled, "boolean", "Invalid block-tracked request."),
-      );
+      return setBlockTracked(requireBoolean(request.enabled, "Invalid block-tracked request."));
     case "set-tab-excluded":
       return setTabExclusion(
-        requireType<number>(request.tabId, "number", "Invalid tab request."),
-        requireType<boolean>(request.excluded, "boolean", "Invalid tab request."),
+        requireNumber(request.tabId, "Invalid tab request."),
+        requireBoolean(request.excluded, "Invalid tab request."),
       );
     case "track-tab":
-      return trackTab(requireType<number>(request.tabId, "number", "Invalid tab request."));
+      return trackTab(requireNumber(request.tabId, "Invalid tab request."));
     case "extend":
       return extend(request.durationMinutes);
     case "reset-today":

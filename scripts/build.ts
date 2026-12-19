@@ -38,8 +38,10 @@ async function build(options: { bumpVersion: boolean }): Promise<void> {
     outdir: outputDirectory,
     target: "browser",
     format: "iife",
-    minify: false,
-    sourcemap: "external",
+    // Release builds ship lean (the content script is parsed on every page load) but keep
+    // identifiers, so stack traces in about:debugging stay readable without source maps.
+    minify: watch ? false : { whitespace: true, syntax: true, identifiers: false },
+    sourcemap: watch ? "linked" : "none",
     naming: "[dir]/[name].[ext]",
   });
 

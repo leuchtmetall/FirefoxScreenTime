@@ -1,3 +1,4 @@
+import { MAX_DAILY_LIMIT_MINUTES } from "./shared/constants.ts";
 import { remainingMs } from "./shared/daily.ts";
 import { isLimitMode, isStrict, modeLabel } from "./shared/modes.ts";
 import type {
@@ -29,7 +30,6 @@ const hostnamesLock = requiredElement("hostnames-lock");
 const superstrictConfirm = requiredElement("superstrict-confirm");
 const superstrictActivate = requiredElement<HTMLButtonElement>("superstrict-activate");
 const superstrictCancel = requiredElement<HTMLButtonElement>("superstrict-cancel");
-const MAX_DAILY_LIMIT_MINUTES = limitInput.max;
 let currentTabId: number | undefined;
 /** The last snapshot from the background and when it arrived, for ticking the timer between polls. */
 let lastStatus: StatusSnapshot | undefined;
@@ -72,16 +72,16 @@ function tabStateLabel(status: StatusSnapshot): string {
     : "This tab is not tracked";
 }
 
+function toggleTabLabel(status: StatusSnapshot): string {
+  if (status.currentTabTracked) return "Stop tracking this tab";
+  return status.currentTabExcluded ? "Track this tab again" : "Track this tab";
+}
+
 function renderTabState(status: StatusSnapshot): void {
   stateLabel.textContent = tabStateLabel(status);
   stateLabel.dataset["tracked"] = String(status.currentTabTracked);
   toggleTab.hidden = currentTabId === undefined;
   toggleTab.textContent = toggleTabLabel(status);
-}
-
-function toggleTabLabel(status: StatusSnapshot): string {
-  if (status.currentTabTracked) return "Stop tracking this tab";
-  return status.currentTabExcluded ? "Track this tab again" : "Track this tab";
 }
 
 function renderBlockToggles(status: StatusSnapshot): void {
@@ -162,9 +162,9 @@ function renderModeLocks(status: StatusSnapshot): void {
   resetToday.disabled = strict;
   resetToday.title = strict ? `Not available in ${modeLabel(mode).toLowerCase()} mode` : "";
   if (strict) disarmReset();
-  limitInput.max = superstrict
-    ? String(status.settings.dailyLimitMinutes)
-    : MAX_DAILY_LIMIT_MINUTES;
+  limitInput.max = String(
+    superstrict ? status.settings.dailyLimitMinutes : MAX_DAILY_LIMIT_MINUTES,
+  );
   limitInput.title = superstrict ? "Superstrict mode doesn't allow raising the allowance" : "";
   hostnamesLock.hidden = !superstrict;
   modeNote.hidden = status.pendingLimitMode === undefined;
@@ -209,7 +209,7 @@ function tick(): void {
   if (lastStatus) renderTimer(projectStatus(lastStatus, performance.now() - lastStatusAt));
 }
 
-async function request(message: ExtensionRequest): Promise<ExtensionResponse> {
+function request(message: ExtensionRequest): Promise<ExtensionResponse> {
   return browser.runtime.sendMessage(message) as Promise<ExtensionResponse>;
 }
 
@@ -315,23 +315,20 @@ toggleTab.addEventListener("click", () => {
   );
 });
 
-toggleBlockAll.addEventListener("click", () => {
-  if (!lastStatus) return;
-  void runAction(toggleBlockAll, {
-    type: "set-block-all",
-    enabled: !lastStatus.blockAll,
-    tabId: currentTabId,
+/** Makes a block-mode button flip its mode. */
+function wireBlockToggle(
+  button: HTMLButtonElement,
+  type: "set-block-all" | "set-block-tracked",
+  isEnabled: (status: StatusSnapshot) => boolean,
+): void {
+  button.addEventListener("click", () => {
+    if (!lastStatus) return;
+    void runAction(button, { type, enabled: !isEnabled(lastStatus), tabId: currentTabId });
   });
-});
+}
 
-toggleBlockTracked.addEventListener("click", () => {
-  if (!lastStatus) return;
-  void runAction(toggleBlockTracked, {
-    type: "set-block-tracked",
-    enabled: !lastStatus.blockTracked,
-    tabId: currentTabId,
-  });
-});
+wireBlockToggle(toggleBlockAll, "set-block-all", (status) => status.blockAll);
+wireBlockToggle(toggleBlockTracked, "set-block-tracked", (status) => status.blockTracked);
 
 // The first click arms the button; a second click within a few seconds resets today's usage.
 let resetConfirmTimer: number | undefined;

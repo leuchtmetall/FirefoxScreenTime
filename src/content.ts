@@ -248,8 +248,9 @@ browser.runtime.onMessage.addListener((message: unknown) => {
 void browser.runtime
   .sendMessage({ type: "get-status" } satisfies ExtensionRequest)
   .then((response: ExtensionResponse) => {
-    if (response.ok)
+    if (response.ok) {
       applyUpdate(overlayMode(response.status, response.status.currentTabTracked), response.status);
+    }
   })
   .catch(() => undefined)
   // Clean up after applying the current state so a still-blocked page never flashes uncovered.

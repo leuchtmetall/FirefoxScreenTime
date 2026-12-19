@@ -1,5 +1,6 @@
 import { badgeText } from "../shared/badge.ts";
 import { colors } from "../shared/colors.ts";
+import { ignore } from "../shared/constants.ts";
 import { remainingMinutes } from "../shared/daily.ts";
 import { overlayMode, overlayViewKey } from "../shared/overlay.ts";
 import type { ContentUpdate, StatusSnapshot, TabTrackingState } from "../shared/types.ts";
@@ -15,8 +16,6 @@ interface TabPresentation {
 
 const presented = new Map<number, TabPresentation>();
 let presentedBadgeText: string | undefined;
-
-const ignore = (): undefined => undefined;
 
 function tabTitle(state: TabTrackingState | undefined, status: StatusSnapshot): string {
   if (status.blockAll) return "Screen Time: blocking everything";
