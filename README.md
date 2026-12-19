@@ -63,5 +63,5 @@ Alternatively, build with `bun run build`, open `about:debugging#/runtime/this-f
 - `alarms`: checkpoints active time every 15 seconds and detects day rollover.
 - `webNavigation`: identifies committed and explicitly typed top-level navigations.
 - `sessions`: stores inherited tracking on each tab without relying on reusable numeric tab IDs.
-- `idle`: pauses the timer while you're away from the computer.
+- `idle`: pauses the timer after 2 minutes without input or while the screen is locked (unless a shown tracked tab plays sound). Time the computer spends asleep is never counted.
 - `<all_urls>` host access: injects the visual blocker and evaluates child tabs, which may navigate to any HTTP or HTTPS URL. The extension does not inspect or modify subresource requests.

@@ -4,7 +4,9 @@ import {
   presentTab,
 } from "./background/presentation.ts";
 import {
+  activeIntervalEnd,
   IDLE_THRESHOLD_SECONDS,
+  isIdleState,
   isTrackedTabInUse,
   shownTabs,
   type ShownTab,
@@ -126,7 +128,7 @@ async function initialize(): Promise<void> {
     refreshShownTabs(),
   ]);
   lastFocusedWindowId = lastFocused.id ?? browser.windows.WINDOW_ID_NONE;
-  userIdle = idleState === "idle";
+  userIdle = isIdleState(idleState);
 
   await Promise.all(
     tabs.map(async (tab) => {
@@ -191,8 +193,11 @@ function beginActiveSession(now: number): void {
 /** Usage including the active interval that has not been settled yet. */
 function accruedUsage(now: number): DailyUsage {
   if (activeStartedAt === undefined) return rollUsageToNow(usage, now);
-  // Rolls over to a new day itself, counting only the part of the interval that falls in it.
-  const accrued = addActiveInterval(usage, activeStartedAt, now);
+  // Time the computer spent asleep doesn't count.
+  const end = Math.max(activeStartedAt, activeIntervalEnd(lastAccountingAt, now));
+  // Rolls over to a new day itself, counting only the part of the interval that falls in it; then
+  // rolls to `now` in case the day changed during sleep.
+  const accrued = rollUsageToNow(addActiveInterval(usage, activeStartedAt, end), now);
   if (accrued.blockingDisabled) return accrued;
   return {
     ...accrued,
@@ -207,9 +212,10 @@ async function saveUsage(): Promise<void> {
 /** Folds the active interval into `usage` and stops accumulating; only writes storage if usage changed. */
 async function settle(eventTime: number): Promise<number> {
   const now = Math.max(eventTime, lastAccountingAt);
-  lastAccountingAt = now;
   const previous = usage;
+  // Before advancing `lastAccountingAt`, which tells how long accounting was suspended by sleep.
   usage = accruedUsage(now);
+  lastAccountingAt = now;
   activeStartedAt = undefined;
   if (usage !== previous) {
     // A new day began: apply its changes before saving the rolled usage, so an interrupted write is
@@ -453,7 +459,7 @@ browser.idle.onStateChanged.addListener((state) => {
   const eventTime = Date.now();
   queueTask(() =>
     accounted(eventTime, () => {
-      userIdle = state === "idle";
+      userIdle = isIdleState(state);
     }),
   );
 });

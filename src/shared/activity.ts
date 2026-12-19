@@ -1,5 +1,24 @@
 /** Seconds without user input after which the user counts as away, unless a shown tracked tab plays sound. */
-export const IDLE_THRESHOLD_SECONDS = 5 * 60;
+export const IDLE_THRESHOLD_SECONDS = 2 * 60;
+
+/**
+ * Accounting runs every 15 seconds while the computer is awake. A longer gap than this means the
+ * computer (or Firefox) was asleep.
+ */
+export const SLEEP_GAP_MS = 60_000;
+
+/**
+ * End of the active interval: if no accounting ran for longer than `SLEEP_GAP_MS` the computer was
+ * asleep, so activity ended at the last accounting moment.
+ */
+export function activeIntervalEnd(lastAccountingAt: number, now: number): number {
+  return now - lastAccountingAt > SLEEP_GAP_MS ? lastAccountingAt : now;
+}
+
+/** Whether an idle state means the user is away: `idle`, or `locked` (screen locked). */
+export function isIdleState(state: string): boolean {
+  return state !== "active";
+}
 
 /** The active tab of a browser window that is not minimized, whether or not that window has focus. */
 export interface ShownTab {

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { isTrackedTabInUse, shownTabs } from "../src/shared/activity.ts";
+import {
+  activeIntervalEnd,
+  isIdleState,
+  isTrackedTabInUse,
+  SLEEP_GAP_MS,
+  shownTabs,
+} from "../src/shared/activity.ts";
 
 describe("shown tabs", () => {
   test("includes the active tab of every window that is not minimized, focused or not", () => {
@@ -75,5 +81,25 @@ describe("tracked tab in use", () => {
       { id: 2, audible: true },
     ];
     expect(isTrackedTabInUse(shown, isTracked, true)).toBe(false);
+  });
+});
+
+describe("active interval end", () => {
+  test("counts up to now while accounting ran regularly", () => {
+    expect(activeIntervalEnd(1_000, 16_000)).toBe(16_000);
+    expect(activeIntervalEnd(1_000, 1_000 + SLEEP_GAP_MS)).toBe(1_000 + SLEEP_GAP_MS);
+  });
+
+  test("stops at the last accounting moment after a sleep-sized gap", () => {
+    expect(activeIntervalEnd(1_000, 1_001 + SLEEP_GAP_MS)).toBe(1_000);
+    expect(activeIntervalEnd(1_000, 1_000 + 3_600_000)).toBe(1_000);
+  });
+});
+
+describe("idle state", () => {
+  test("treats idle and locked as away", () => {
+    expect(isIdleState("active")).toBe(false);
+    expect(isIdleState("idle")).toBe(true);
+    expect(isIdleState("locked")).toBe(true);
   });
 });
