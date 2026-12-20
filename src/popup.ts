@@ -14,7 +14,6 @@ const remaining = requiredElement("remaining");
 const stateLabel = requiredElement("state-label");
 const limitInput = requiredElement<HTMLInputElement>("daily-limit");
 const checkpointInput = requiredElement<HTMLInputElement>("checkpoint");
-const continueCheckpoint = requiredElement<HTMLButtonElement>("continue-checkpoint");
 const limitModeInput = requiredElement<HTMLSelectElement>("limit-mode");
 const showBadgeInput = requiredElement<HTMLInputElement>("show-badge");
 const startDayPausedInput = requiredElement<HTMLInputElement>("start-day-paused");
@@ -71,7 +70,6 @@ function renderTimer(status: StatusSnapshot): void {
     status.blockAll || status.blockTracked || status.checkpointReached,
   );
   remaining.textContent = remainingLabel(status);
-  continueCheckpoint.hidden = !status.checkpointReached || status.blockAll || status.blockTracked;
 }
 
 function tabStateLabel(status: StatusSnapshot): string {
@@ -97,11 +95,17 @@ function renderBlockToggles(status: StatusSnapshot): void {
   toggleBlockAll.textContent = status.blockAll ? "Back to regular mode" : "Block everything";
   toggleBlockAll.dataset["active"] = String(status.blockAll);
   toggleBlockAll.setAttribute("aria-pressed", String(status.blockAll));
-  const blockTrackedLabel = status.blockTracked ? "Unblock tracked sites" : "Block tracked sites";
+  // At a checkpoint the pause button shows play, and pressing it continues.
+  const paused = status.blockTracked || status.checkpointReached;
+  const blockTrackedLabel = status.blockTracked
+    ? "Unblock tracked sites"
+    : status.checkpointReached
+      ? "Continue from checkpoint"
+      : "Block tracked sites";
   toggleBlockTracked.setAttribute("aria-label", blockTrackedLabel);
   toggleBlockTracked.title = blockTrackedLabel;
-  toggleBlockTracked.dataset["active"] = String(status.blockTracked);
-  toggleBlockTracked.setAttribute("aria-pressed", String(status.blockTracked));
+  toggleBlockTracked.dataset["active"] = String(paused);
+  toggleBlockTracked.setAttribute("aria-pressed", String(paused));
 }
 
 /** The mode the user last chose: a switch pending until tomorrow, or else the saved mode. */
@@ -344,10 +348,16 @@ function wireBlockToggle(
 }
 
 wireBlockToggle(toggleBlockAll, "set-block-all", (status) => status.blockAll);
-wireBlockToggle(toggleBlockTracked, "set-block-tracked", (status) => status.blockTracked);
 
-continueCheckpoint.addEventListener("click", () => {
-  void runAction(continueCheckpoint, { type: "continue-checkpoint", tabId: currentTabId });
+/** The pause button blocks or unblocks tracked sites, or continues from a reached checkpoint. */
+toggleBlockTracked.addEventListener("click", () => {
+  if (!lastStatus) return;
+  void runAction(
+    toggleBlockTracked,
+    lastStatus.checkpointReached && !lastStatus.blockTracked
+      ? { type: "continue-checkpoint", tabId: currentTabId }
+      : { type: "set-block-tracked", enabled: !lastStatus.blockTracked, tabId: currentTabId },
+  );
 });
 
 // The first click arms the button; a second click within a few seconds resets today's usage.
