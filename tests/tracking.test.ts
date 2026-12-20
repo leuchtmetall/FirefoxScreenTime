@@ -100,38 +100,74 @@ describe("tab tracking transitions", () => {
 
 describe("overlay mode", () => {
   test("block-everything mode covers every tab", () => {
-    expect(overlayMode({ blockAll: true, blockTracked: false, blocked: false }, false)).toBe(
-      "block-all",
-    );
-    expect(overlayMode({ blockAll: true, blockTracked: false, blocked: true }, true)).toBe(
-      "block-all",
-    );
+    expect(
+      overlayMode(
+        { blockAll: true, blockTracked: false, blocked: false, checkpointReached: false },
+        false,
+      ),
+    ).toBe("block-all");
+    expect(
+      overlayMode(
+        { blockAll: true, blockTracked: false, blocked: true, checkpointReached: false },
+        true,
+      ),
+    ).toBe("block-all");
   });
 
   test("block-tracked mode covers tracked tabs regardless of remaining time", () => {
-    expect(overlayMode({ blockAll: false, blockTracked: true, blocked: false }, true)).toBe(
-      "block-tracked",
-    );
-    expect(overlayMode({ blockAll: false, blockTracked: true, blocked: true }, true)).toBe(
-      "block-tracked",
-    );
     expect(
-      overlayMode({ blockAll: false, blockTracked: true, blocked: false }, false),
+      overlayMode(
+        { blockAll: false, blockTracked: true, blocked: false, checkpointReached: false },
+        true,
+      ),
+    ).toBe("block-tracked");
+    expect(
+      overlayMode(
+        { blockAll: false, blockTracked: true, blocked: true, checkpointReached: false },
+        true,
+      ),
+    ).toBe("block-tracked");
+    expect(
+      overlayMode(
+        { blockAll: false, blockTracked: true, blocked: false, checkpointReached: false },
+        false,
+      ),
     ).toBeUndefined();
-    expect(overlayMode({ blockAll: true, blockTracked: true, blocked: false }, false)).toBe(
-      "block-all",
-    );
+    expect(
+      overlayMode(
+        { blockAll: true, blockTracked: true, blocked: false, checkpointReached: false },
+        false,
+      ),
+    ).toBe("block-all");
+  });
+
+  test("a reached checkpoint covers tracked tabs, after the limit and block modes", () => {
+    const at = { blockAll: false, blockTracked: false, blocked: false, checkpointReached: true };
+    expect(overlayMode(at, true)).toBe("checkpoint");
+    expect(overlayMode(at, false)).toBeUndefined();
+    expect(overlayMode({ ...at, blocked: true }, true)).toBe("limit");
+    expect(overlayMode({ ...at, blockTracked: true }, true)).toBe("block-tracked");
+    expect(overlayMode({ ...at, blockAll: true }, false)).toBe("block-all");
   });
 
   test("regular mode only covers tracked tabs past the limit", () => {
-    expect(overlayMode({ blockAll: false, blockTracked: false, blocked: true }, true)).toBe(
-      "limit",
-    );
     expect(
-      overlayMode({ blockAll: false, blockTracked: false, blocked: true }, false),
+      overlayMode(
+        { blockAll: false, blockTracked: false, blocked: true, checkpointReached: false },
+        true,
+      ),
+    ).toBe("limit");
+    expect(
+      overlayMode(
+        { blockAll: false, blockTracked: false, blocked: true, checkpointReached: false },
+        false,
+      ),
     ).toBeUndefined();
     expect(
-      overlayMode({ blockAll: false, blockTracked: false, blocked: false }, true),
+      overlayMode(
+        { blockAll: false, blockTracked: false, blocked: false, checkpointReached: false },
+        true,
+      ),
     ).toBeUndefined();
   });
 });

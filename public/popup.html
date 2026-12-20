@@ -42,7 +42,10 @@
             </button>
           </div>
         </div>
-        <span id="remaining" class="remaining">Loading</span>
+        <div class="meter-side">
+          <button id="continue-checkpoint" class="continue" type="button" hidden>Continue</button>
+          <span id="remaining" class="remaining">Loading</span>
+        </div>
       </section>
       <div class="tab-row">
         <p id="state-label" class="tab-state">Checking this tab...</p>
@@ -54,10 +57,25 @@
       <form id="settings-form">
         <div class="allowance-grid">
           <label for="daily-limit">Daily allowance</label>
+          <label for="checkpoint">Checkpoint</label>
           <label for="limit-mode">Mode</label>
           <div class="limit-row">
             <input id="daily-limit" name="daily-limit" type="number" min="1" step="1" required />
-            <span>minutes</span>
+            <span>min</span>
+          </div>
+          <div
+            class="limit-row checkpoint-row"
+            title="Pause tracked sites after every this many minutes of tracked time. 0 turns checkpoints off."
+          >
+            <input
+              id="checkpoint"
+              name="checkpoint"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="0"
+            />
+            <span>min</span>
           </div>
           <select
             id="limit-mode"

@@ -13,6 +13,8 @@ const elapsed = requiredElement("elapsed");
 const remaining = requiredElement("remaining");
 const stateLabel = requiredElement("state-label");
 const limitInput = requiredElement<HTMLInputElement>("daily-limit");
+const checkpointInput = requiredElement<HTMLInputElement>("checkpoint");
+const continueCheckpoint = requiredElement<HTMLButtonElement>("continue-checkpoint");
 const limitModeInput = requiredElement<HTMLSelectElement>("limit-mode");
 const showBadgeInput = requiredElement<HTMLInputElement>("show-badge");
 const startDayPausedInput = requiredElement<HTMLInputElement>("start-day-paused");
@@ -55,14 +57,21 @@ function formatDuration(milliseconds: number): string {
 function remainingLabel(status: StatusSnapshot): string {
   if (status.blockAll) return "Blocking everything · paused";
   if (status.blockTracked) return "Blocking tracked sites · paused";
-  if (status.usage.blockingDisabled) return "Open for today";
-  return `${formatDuration(remainingMs(status))} left`;
+  if (status.checkpointReached) return "Checkpoint · paused";
+  const left = status.usage.blockingDisabled
+    ? "Open for today"
+    : `${formatDuration(remainingMs(status))} left`;
+  if (status.blocked || status.checkpointAtMs === undefined) return left;
+  return `${left} · checkpoint in ${formatDuration(status.checkpointAtMs - status.usage.elapsedMs)}`;
 }
 
 function renderTimer(status: StatusSnapshot): void {
   elapsed.textContent = formatDuration(status.usage.elapsedMs);
-  remaining.dataset["blockAll"] = String(status.blockAll || status.blockTracked);
+  remaining.dataset["blockAll"] = String(
+    status.blockAll || status.blockTracked || status.checkpointReached,
+  );
   remaining.textContent = remainingLabel(status);
+  continueCheckpoint.hidden = !status.checkpointReached || status.blockAll || status.blockTracked;
 }
 
 function tabStateLabel(status: StatusSnapshot): string {
@@ -103,6 +112,7 @@ function chosenMode(status: Pick<StatusSnapshot, "settings" | "pendingLimitMode"
 function populateForm(status: StatusSnapshot): void {
   const { settings } = status;
   limitInput.value = String(settings.dailyLimitMinutes);
+  checkpointInput.value = String(settings.checkpointMinutes);
   limitModeInput.value = chosenMode(status);
   hostnamesInput.value = settings.trackedHostnames.join("\n");
   showBadgeInput.checked = settings.showBadge;
@@ -113,6 +123,8 @@ function populateForm(status: StatusSnapshot): void {
 function readForm(): Settings {
   return {
     dailyLimitMinutes: Number(limitInput.value),
+    // An empty field means no checkpoints.
+    checkpointMinutes: Number(checkpointInput.value || 0),
     limitMode: isLimitMode(limitModeInput.value) ? limitModeInput.value : "regular",
     showBadge: showBadgeInput.checked,
     startDayPaused: startDayPausedInput.checked,
@@ -129,6 +141,7 @@ function formChanged(status: StatusSnapshot): boolean {
   const saved = status.settings;
   return (
     form.dailyLimitMinutes !== saved.dailyLimitMinutes ||
+    form.checkpointMinutes !== saved.checkpointMinutes ||
     form.limitMode !== chosenMode(status) ||
     form.showBadge !== saved.showBadge ||
     form.startDayPaused !== saved.startDayPaused ||
@@ -190,17 +203,20 @@ function render(status: StatusSnapshot): void {
  */
 function projectStatus(status: StatusSnapshot, sinceMs: number): StatusSnapshot {
   const accruing =
-    status.currentTabTracked && !status.blocked && !status.blockAll && !status.blockTracked;
+    status.currentTabTracked &&
+    !status.blocked &&
+    !status.checkpointReached &&
+    !status.blockAll &&
+    !status.blockTracked;
   if (!accruing) return status;
-  const elapsedMs = status.usage.elapsedMs + sinceMs;
+  const limit = status.usage.blockingDisabled ? Number.POSITIVE_INFINITY : status.effectiveLimitMs;
+  const cap = Math.min(limit, status.checkpointAtMs ?? limit);
+  const elapsedMs = Math.min(status.usage.elapsedMs + sinceMs, cap);
   return {
     ...status,
-    usage: {
-      ...status.usage,
-      elapsedMs: status.usage.blockingDisabled
-        ? elapsedMs
-        : Math.min(elapsedMs, status.effectiveLimitMs),
-    },
+    usage: { ...status.usage, elapsedMs },
+    blocked: elapsedMs >= limit,
+    checkpointReached: elapsedMs >= cap && elapsedMs < limit,
   };
 }
 
@@ -329,6 +345,10 @@ function wireBlockToggle(
 
 wireBlockToggle(toggleBlockAll, "set-block-all", (status) => status.blockAll);
 wireBlockToggle(toggleBlockTracked, "set-block-tracked", (status) => status.blockTracked);
+
+continueCheckpoint.addEventListener("click", () => {
+  void runAction(continueCheckpoint, { type: "continue-checkpoint", tabId: currentTabId });
+});
 
 // The first click arms the button; a second click within a few seconds resets today's usage.
 let resetConfirmTimer: number | undefined;

@@ -9,6 +9,7 @@ describe("validateSettings", () => {
     expect(
       validateSettings({
         dailyLimitMinutes: "45",
+        checkpointMinutes: "10",
         trackedHostnames: ["https://B.example/x", "a.example", "b.example"],
         showBadge: false,
         startDayPaused: true,
@@ -16,6 +17,7 @@ describe("validateSettings", () => {
       }),
     ).toEqual({
       dailyLimitMinutes: 45,
+      checkpointMinutes: 10,
       trackedHostnames: ["a.example", "b.example"],
       showBadge: false,
       startDayPaused: true,
@@ -32,6 +34,7 @@ describe("validateSettings", () => {
     expect(settings.showBadge).toBe(DEFAULT_SETTINGS.showBadge);
     expect(settings.startDayPaused).toBe(DEFAULT_SETTINGS.startDayPaused);
     expect(settings.limitMode).toBe("regular");
+    expect(settings.checkpointMinutes).toBe(0);
   });
 
   test("migrates the legacy strict flag and rejects unknown modes", () => {
@@ -53,6 +56,14 @@ describe("validateSettings", () => {
       expect(() => validateSettings({ ...valid, dailyLimitMinutes })).toThrow("Daily limit");
     }
     expect(validateSettings({ ...valid, dailyLimitMinutes: 1_440 }).dailyLimitMinutes).toBe(1_440);
+  });
+
+  test("rejects checkpoints outside 0 to 1440 whole minutes", () => {
+    for (const checkpointMinutes of [-1, 1_441, 2.5, "abc"]) {
+      expect(() => validateSettings({ ...valid, checkpointMinutes })).toThrow("Checkpoint");
+    }
+    expect(validateSettings({ ...valid, checkpointMinutes: 0 }).checkpointMinutes).toBe(0);
+    expect(validateSettings({ ...valid, checkpointMinutes: 1_440 }).checkpointMinutes).toBe(1_440);
   });
 
   test("rejects a missing hostname list, invalid hostnames and non-objects", () => {

@@ -17,6 +17,7 @@ export const TAB_EXCLUDED_KEY = "screenTimeExcluded";
 export const DEFAULT_SETTINGS: Settings = {
   trackedHostnames: [],
   dailyLimitMinutes: 30,
+  checkpointMinutes: 0,
   showBadge: true,
   startDayPaused: false,
   limitMode: "regular",

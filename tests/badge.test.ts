@@ -19,6 +19,7 @@ function status(
       elapsedMs: overrides.elapsedMs ?? 0,
       extraMs: 0,
       blockingDisabled: overrides.blockingDisabled ?? false,
+      checkpointBaseMs: 0,
     },
     effectiveLimitMs: overrides.limitMs ?? 30 * 60_000,
     blockAll: overrides.blockAll ?? false,

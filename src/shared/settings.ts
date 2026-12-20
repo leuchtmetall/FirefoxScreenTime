@@ -5,17 +5,34 @@ import { normalizeHostnames } from "./urls.ts";
 
 /** Checks and normalizes settings from storage or a request; throws a user-facing error if invalid. */
 export function validateSettings(candidate: unknown): Settings {
-  const { dailyLimitMinutes, trackedHostnames, showBadge, startDayPaused, limitMode, strictMode } =
-    (candidate ?? {}) as Partial<Record<keyof Settings | "strictMode", unknown>>;
+  const {
+    dailyLimitMinutes,
+    checkpointMinutes,
+    trackedHostnames,
+    showBadge,
+    startDayPaused,
+    limitMode,
+    strictMode,
+  } = (candidate ?? {}) as Partial<Record<keyof Settings | "strictMode", unknown>>;
   const limit = Number(dailyLimitMinutes);
   if (!Number.isInteger(limit) || limit < 1 || limit > MAX_DAILY_LIMIT_MINUTES) {
     throw new Error(
       `Daily limit must be a whole number from 1 to ${MAX_DAILY_LIMIT_MINUTES} minutes.`,
     );
   }
+  const checkpoint =
+    checkpointMinutes === undefined
+      ? DEFAULT_SETTINGS.checkpointMinutes
+      : Number(checkpointMinutes);
+  if (!Number.isInteger(checkpoint) || checkpoint < 0 || checkpoint > MAX_DAILY_LIMIT_MINUTES) {
+    throw new Error(
+      `Checkpoint must be a whole number from 0 (off) to ${MAX_DAILY_LIMIT_MINUTES} minutes.`,
+    );
+  }
   if (!Array.isArray(trackedHostnames)) throw new Error("Tracked hostnames must be a list.");
   return {
     dailyLimitMinutes: limit,
+    checkpointMinutes: checkpoint,
     trackedHostnames: normalizeHostnames(trackedHostnames),
     showBadge: typeof showBadge === "boolean" ? showBadge : DEFAULT_SETTINGS.showBadge,
     startDayPaused:

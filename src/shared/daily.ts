@@ -1,5 +1,5 @@
 import { MS_PER_MINUTE } from "./constants.ts";
-import type { DailyUsage, ExtendDuration } from "./types.ts";
+import type { DailyUsage, ExtendDuration, Settings } from "./types.ts";
 
 export function localDayKey(timestamp: number): string {
   const date = new Date(timestamp);
@@ -20,6 +20,7 @@ export function freshDailyUsage(now: number): DailyUsage {
     elapsedMs: 0,
     extraMs: 0,
     blockingDisabled: false,
+    checkpointBaseMs: 0,
   };
 }
 
@@ -65,4 +66,31 @@ export function remainingMinutes(status: Allowance): number {
 
 export function isDailyBlocked(usage: DailyUsage, dailyLimitMinutes: number): boolean {
   return !usage.blockingDisabled && usage.elapsedMs >= effectiveLimitMs(usage, dailyLimitMinutes);
+}
+
+type CheckpointSettings = Pick<Settings, "dailyLimitMinutes" | "checkpointMinutes">;
+
+/** Elapsed time at which the next checkpoint falls, or undefined when checkpoints are off. */
+export function checkpointAtMs(
+  usage: Pick<DailyUsage, "checkpointBaseMs">,
+  checkpointMinutes: number,
+): number | undefined {
+  if (checkpointMinutes <= 0) return undefined;
+  return usage.checkpointBaseMs + checkpointMinutes * MS_PER_MINUTE;
+}
+
+/** A checkpoint pauses tracked tabs once reached; the daily limit takes precedence. */
+export function isCheckpointReached(usage: DailyUsage, settings: CheckpointSettings): boolean {
+  const at = checkpointAtMs(usage, settings.checkpointMinutes);
+  return (
+    at !== undefined && usage.elapsedMs >= at && !isDailyBlocked(usage, settings.dailyLimitMinutes)
+  );
+}
+
+/** The most elapsed time may grow to before something stops it: the daily limit or the next checkpoint. */
+export function accrualCapMs(usage: DailyUsage, settings: CheckpointSettings): number {
+  const limit = usage.blockingDisabled
+    ? Number.POSITIVE_INFINITY
+    : effectiveLimitMs(usage, settings.dailyLimitMinutes);
+  return Math.min(limit, checkpointAtMs(usage, settings.checkpointMinutes) ?? limit);
 }

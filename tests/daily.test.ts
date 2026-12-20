@@ -1,9 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+  accrualCapMs,
   addActiveInterval,
   allowedExtensions,
+  checkpointAtMs,
   effectiveLimitMs,
   freshDailyUsage,
+  isCheckpointReached,
   isDailyBlocked,
   localDayKey,
   rollUsageToNow,
@@ -52,5 +55,43 @@ describe("daily accounting", () => {
   test("uses a stable local date key", () => {
     const timestamp = new Date(2026, 0, 2, 23, 59).getTime();
     expect(localDayKey(timestamp)).toBe("2026-01-02");
+  });
+});
+
+describe("checkpoints", () => {
+  const minute = 60_000;
+  const usage = {
+    ...freshDailyUsage(new Date(2026, 7, 22, 12).getTime()),
+    checkpointBaseMs: 5 * minute,
+  };
+  const settings = { dailyLimitMinutes: 30, checkpointMinutes: 10 };
+
+  test("fall every interval after the last continue, and are off at 0", () => {
+    expect(checkpointAtMs(usage, 10)).toBe(15 * minute);
+    expect(checkpointAtMs(usage, 0)).toBeUndefined();
+  });
+
+  test("are reached at the checkpoint unless the daily limit is reached too", () => {
+    expect(isCheckpointReached({ ...usage, elapsedMs: 15 * minute - 1 }, settings)).toBe(false);
+    expect(isCheckpointReached({ ...usage, elapsedMs: 15 * minute }, settings)).toBe(true);
+    expect(
+      isCheckpointReached(
+        { ...usage, elapsedMs: 15 * minute },
+        { ...settings, checkpointMinutes: 0 },
+      ),
+    ).toBe(false);
+    const atLimit = { ...usage, checkpointBaseMs: 20 * minute, elapsedMs: 30 * minute };
+    expect(isCheckpointReached(atLimit, settings)).toBe(false);
+  });
+
+  test("cap accrual before the daily limit, also when blocking is disabled for today", () => {
+    expect(accrualCapMs(usage, settings)).toBe(15 * minute);
+    expect(accrualCapMs({ ...usage, checkpointBaseMs: 25 * minute }, settings)).toBe(30 * minute);
+    expect(accrualCapMs(usage, { ...settings, checkpointMinutes: 0 })).toBe(30 * minute);
+    const open = { ...usage, blockingDisabled: true };
+    expect(accrualCapMs(open, settings)).toBe(15 * minute);
+    expect(accrualCapMs(open, { ...settings, checkpointMinutes: 0 })).toBe(
+      Number.POSITIVE_INFINITY,
+    );
   });
 });

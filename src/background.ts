@@ -24,10 +24,13 @@ import {
   TAB_INHERITED_KEY,
 } from "./shared/constants.ts";
 import {
+  accrualCapMs,
   addActiveInterval,
   allowedExtensions,
+  checkpointAtMs,
   effectiveLimitMs,
   freshDailyUsage,
+  isCheckpointReached,
   isDailyBlocked,
   rollUsageToNow,
 } from "./shared/daily.ts";
@@ -56,6 +59,7 @@ const REQUEST_TYPES: Record<ExtensionRequest["type"], true> = {
   "set-block-all": true,
   "set-block-tracked": true,
   "reset-today": true,
+  "continue-checkpoint": true,
 };
 const tabStates = new Map<number, TabTrackingState>();
 
@@ -112,7 +116,10 @@ async function initialize(): Promise<void> {
   pendingLimitMode = isLimitMode(storedPendingMode) ? storedPendingMode : undefined;
   blockAll = stored[STORAGE_BLOCK_ALL_KEY] === true;
   blockTracked = stored[STORAGE_BLOCK_TRACKED_KEY] === true;
-  const storedUsage = stored[STORAGE_USAGE_KEY] as DailyUsage | undefined;
+  const rawUsage = stored[STORAGE_USAGE_KEY] as Partial<DailyUsage> | undefined;
+  // Usage stored before checkpoints existed has no checkpoint base.
+  const storedUsage: DailyUsage | undefined =
+    rawUsage && ({ checkpointBaseMs: 0, ...rawUsage } as DailyUsage);
 
   if (stored[STORAGE_SETTINGS_KEY] !== undefined) {
     settings = validateSettings(stored[STORAGE_SETTINGS_KEY]);
@@ -182,7 +189,8 @@ function canAccumulate(): boolean {
   const isTracked = (tabId: number) => tabStates.get(tabId)?.tracked === true;
   return (
     isTrackedTabInUse(shown, isTracked, userIdle) &&
-    !isDailyBlocked(usage, settings.dailyLimitMinutes)
+    !isDailyBlocked(usage, settings.dailyLimitMinutes) &&
+    !isCheckpointReached(usage, settings)
   );
 }
 
@@ -198,11 +206,8 @@ function accruedUsage(now: number): DailyUsage {
   // Rolls over to a new day itself, counting only the part of the interval that falls in it; then
   // rolls to `now` in case the day changed during sleep.
   const accrued = rollUsageToNow(addActiveInterval(usage, activeStartedAt, end), now);
-  if (accrued.blockingDisabled) return accrued;
-  return {
-    ...accrued,
-    elapsedMs: Math.min(accrued.elapsedMs, effectiveLimitMs(accrued, settings.dailyLimitMinutes)),
-  };
+  // Accrual stops at the daily limit or the next checkpoint, whichever comes first.
+  return { ...accrued, elapsedMs: Math.min(accrued.elapsedMs, accrualCapMs(accrued, settings)) };
 }
 
 async function saveUsage(): Promise<void> {
@@ -251,6 +256,8 @@ function sharedStatus(): SharedStatus {
     usage: current,
     effectiveLimitMs: effectiveLimitMs(current, settings.dailyLimitMinutes),
     blocked: isDailyBlocked(current, settings.dailyLimitMinutes),
+    checkpointAtMs: checkpointAtMs(current, settings.checkpointMinutes),
+    checkpointReached: isCheckpointReached(current, settings),
     blockAll,
     blockTracked,
     pendingLimitMode,
@@ -326,6 +333,7 @@ async function saveSettings(candidate: unknown): Promise<void> {
   const next = validateSettings(candidate);
   const violation = superstrictViolation(settings, next);
   if (violation) throw new Error(violation);
+  const checkpointChanged = next.checkpointMinutes !== settings.checkpointMinutes;
   // Superstrict mode can't be left on the day it is on: a switch away is deferred to the next day.
   if (settings.limitMode === "superstrict") {
     pendingLimitMode = next.limitMode === "superstrict" ? undefined : next.limitMode;
@@ -336,11 +344,12 @@ async function saveSettings(candidate: unknown): Promise<void> {
   }
   await browser.storage.local.set({ [STORAGE_SETTINGS_KEY]: settings });
   await savePendingMode();
+  // A changed checkpoint counts from now, so turning it on never pauses straight away.
+  if (checkpointChanged) usage = { ...usage, checkpointBaseMs: usage.elapsedMs };
   // Strict modes have no "allow for today", so one granted earlier in regular mode ends here.
-  if (isStrict(settings.limitMode) && usage.blockingDisabled) {
-    usage = { ...usage, blockingDisabled: false };
-    await saveUsage();
-  }
+  const endsAllowForToday = isStrict(settings.limitMode) && usage.blockingDisabled;
+  if (endsAllowForToday) usage = { ...usage, blockingDisabled: false };
+  if (checkpointChanged || endsAllowForToday) await saveUsage();
   const tabs = await browser.tabs.query({});
   await Promise.all(
     tabs.map((tab) => (tab.id === undefined ? undefined : setTabState(tab.id, tab.url, false))),
@@ -411,6 +420,13 @@ async function resetToday(): Promise<void> {
   await saveUsage();
 }
 
+/** Resumes tracked time after a checkpoint; the next one is counted from here. */
+async function continueCheckpoint(): Promise<void> {
+  if (!isCheckpointReached(usage, settings)) throw new Error("No checkpoint to continue from.");
+  usage = { ...usage, checkpointBaseMs: usage.elapsedMs };
+  await saveUsage();
+}
+
 /** Requests cross a messaging boundary, so their fields are checked at runtime despite their static types. */
 function requireBoolean(value: unknown, message: string): boolean {
   if (typeof value !== "boolean") throw new Error(message);
@@ -443,6 +459,8 @@ async function applyRequest(
       return extend(request.durationMinutes);
     case "reset-today":
       return resetToday();
+    case "continue-checkpoint":
+      return continueCheckpoint();
   }
 }
 

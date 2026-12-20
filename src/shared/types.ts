@@ -1,6 +1,8 @@
 export interface Settings {
   trackedHostnames: string[];
   dailyLimitMinutes: number;
+  /** Pause tracked tabs after every this many minutes of tracked time, as a reminder; 0 is off. */
+  checkpointMinutes: number;
   /** Show remaining minutes as a badge on the toolbar icon. */
   showBadge: boolean;
   /** Turn on block-tracked mode at the start of every day, so tracked sites must be un-paused first. */
@@ -21,6 +23,8 @@ export interface DailyUsage {
   elapsedMs: number;
   extraMs: number;
   blockingDisabled: boolean;
+  /** Elapsed time when the user last continued from a checkpoint; the next one is counted from here. */
+  checkpointBaseMs: number;
 }
 
 export interface TabTrackingState {
@@ -36,6 +40,10 @@ export interface StatusSnapshot {
   effectiveLimitMs: number;
   /** The daily limit is reached (regular mode); independent of block-everything mode. */
   blocked: boolean;
+  /** Elapsed time at which the next checkpoint pauses tracked tabs; undefined when checkpoints are off. */
+  checkpointAtMs: number | undefined;
+  /** A checkpoint was reached (and the daily limit wasn't): tracked tabs pause until the user continues. */
+  checkpointReached: boolean;
   /** Block-everything mode: every tab is blocked and the daily timer is paused. */
   blockAll: boolean;
   /** Block-tracked mode: tracked tabs are blocked regardless of remaining time; the timer is paused. */
@@ -54,7 +62,8 @@ export type ExtensionRequest =
   | { type: "set-block-all"; enabled: boolean; tabId?: number }
   | { type: "set-block-tracked"; enabled: boolean; tabId?: number }
   | { type: "extend"; durationMinutes: 5 | 15 | "rest-of-day" }
-  | { type: "reset-today"; tabId?: number };
+  | { type: "reset-today"; tabId?: number }
+  | { type: "continue-checkpoint"; tabId?: number };
 
 export type ExtendDuration = Extract<ExtensionRequest, { type: "extend" }>["durationMinutes"];
 
@@ -66,5 +75,5 @@ export type ContentUpdate = {
   status: StatusSnapshot;
 };
 
-/** Why a tab's content is covered: the daily limit was reached, or a block mode is on. */
-export type OverlayMode = "limit" | "block-all" | "block-tracked";
+/** Why a tab's content is covered: the daily limit or a checkpoint was reached, or a block mode is on. */
+export type OverlayMode = "limit" | "checkpoint" | "block-all" | "block-tracked";

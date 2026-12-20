@@ -11,7 +11,8 @@
 
 body {
   margin: 0;
-  min-width: 358px;
+  /* Fits the allowance, checkpoint, mode and reset controls on one row. */
+  min-width: 432px;
 }
 
 main {
@@ -136,6 +137,29 @@ button.reset[data-armed="true"]:focus-visible {
   border-color: #bd4323;
   background: #bd4323;
 }
+.meter-side {
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  gap: 8px;
+}
+.limit-row.checkpoint-row {
+  grid-column: 2;
+}
+.checkpoint-row input {
+  width: 56px;
+}
+.meter button.continue {
+  padding: 5px 12px;
+  border: 1px solid #e16a3d;
+  background: #d85832;
+  color: #fff;
+  font-size: 12px;
+}
+.meter button.continue:hover,
+.meter button.continue:focus-visible {
+  background: #ec7045;
+}
 .remaining {
   color: #f09a72;
   font-size: 12px;
@@ -187,7 +211,8 @@ label {
 }
 .allowance-grid {
   display: grid;
-  grid-template-columns: auto auto 1fr;
+  white-space: nowrap;
+  grid-template-columns: auto auto auto 1fr;
   column-gap: 8px;
   align-items: center;
   margin-bottom: 12px;

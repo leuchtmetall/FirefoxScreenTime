@@ -1,12 +1,11 @@
 import { freezeTitle, unfreezeTitle } from "./content/title-freeze.ts";
 import * as styles from "./overlay-styles.ts";
 import { MS_PER_MINUTE } from "./shared/constants.ts";
-import { allowedExtensions } from "./shared/daily.ts";
+import { allowedExtensions, remainingMs } from "./shared/daily.ts";
 import { isStrict, modeLabel } from "./shared/modes.ts";
 import { isReloadShortcut, overlayMode, overlayViewKey } from "./shared/overlay.ts";
 import type {
   ContentUpdate,
-  ExtendDuration,
   ExtensionRequest,
   ExtensionResponse,
   OverlayMode,
@@ -32,7 +31,15 @@ function formatDuration(milliseconds: number): string {
 interface OverlayView {
   root: HTMLElement;
   note: HTMLElement;
-  extensions: { button: HTMLButtonElement; durationMinutes: ExtendDuration }[];
+  /** Buttons that send a request; the overlay goes away once the tab is no longer covered. */
+  actions: { button: HTMLButtonElement; request: ExtensionRequest }[];
+}
+
+function createButton(label: string, buttonStyles: styles.ButtonStyles): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.textContent = label;
+  styles.applyButtonStyle(button, buttonStyles);
+  return button;
 }
 
 function createElement<K extends keyof HTMLElementTagNameMap>(
@@ -79,7 +86,7 @@ function buildPausedView(eyebrow: string, title: string, message: string): Overl
     createElement("p", styles.message, `${message} ${PAGE_STILL_HERE}`),
     note,
   );
-  return { root, note, extensions: [] };
+  return { root, note, actions: [] };
 }
 
 function buildTimeUpView(status: StatusSnapshot): OverlayView {
@@ -93,12 +100,10 @@ function buildTimeUpView(status: StatusSnapshot): OverlayView {
     ] as const
   )
     .filter(([, durationMinutes]) => allowed.includes(durationMinutes))
-    .map(([label, durationMinutes, buttonStyles]) => {
-      const button = document.createElement("button");
-      button.textContent = label;
-      styles.applyButtonStyle(button, buttonStyles);
-      return { button, durationMinutes };
-    });
+    .map(([label, durationMinutes, buttonStyles]) => ({
+      button: createButton(label, buttonStyles),
+      request: { type: "extend", durationMinutes } satisfies ExtensionRequest,
+    }));
   const resets = "Your allowance resets at local midnight.";
   const note = createElement(
     "div",
@@ -124,7 +129,37 @@ function buildTimeUpView(status: StatusSnapshot): OverlayView {
       : []),
     note,
   );
-  return { root, note, extensions };
+  return { root, note, actions: extensions };
+}
+
+function buildCheckpointView(status: StatusSnapshot): OverlayView {
+  const button = createButton("Continue", styles.primaryButton);
+  // No note for checkpoints: it stays hidden unless continuing fails.
+  const note = createElement("div", styles.note);
+  note.hidden = true;
+  const left = status.usage.blockingDisabled
+    ? ["Tracked sites are open for the rest of today."]
+    : [
+        "You have ",
+        createElement("span", styles.time, formatDuration(remainingMs(status))),
+        " left today.",
+      ];
+  const root = createDialog(
+    "Checkpoint",
+    "This site is paused.",
+    createElement(
+      "p",
+      styles.message,
+      "You have used ",
+      createElement("span", styles.time, formatDuration(status.usage.elapsedMs)),
+      " of tracked time today. ",
+      ...left,
+      ` ${PAGE_STILL_HERE}`,
+    ),
+    createElement("div", styles.actions, button),
+    note,
+  );
+  return { root, note, actions: [{ button, request: { type: "continue-checkpoint" } }] };
 }
 
 function buildView(mode: OverlayMode, status: StatusSnapshot): OverlayView {
@@ -143,6 +178,8 @@ function buildView(mode: OverlayMode, status: StatusSnapshot): OverlayView {
       );
     case "limit":
       return buildTimeUpView(status);
+    case "checkpoint":
+      return buildCheckpointView(status);
   }
 }
 
@@ -171,23 +208,25 @@ function removeOverlay(): void {
   unfreezeTitle();
 }
 
-/** Makes the time-up buttons request more time, removing the overlay once the tab is no longer blocked. */
-function wireExtensionButtons(view: OverlayView): void {
+function showNote(view: OverlayView, text: string): void {
+  view.note.textContent = text;
+  view.note.hidden = false;
+}
+
+/** Makes the overlay's buttons send their requests, removing the overlay once the tab is no longer covered. */
+function wireActionButtons(view: OverlayView): void {
   const setButtonsDisabled = (disabled: boolean): void => {
-    for (const { button } of view.extensions) button.disabled = disabled;
+    for (const { button } of view.actions) button.disabled = disabled;
   };
-  for (const { button, durationMinutes } of view.extensions) {
+  for (const { button, request } of view.actions) {
     button.addEventListener("click", async () => {
       setButtonsDisabled(true);
       try {
-        const response = (await browser.runtime.sendMessage({
-          type: "extend",
-          durationMinutes,
-        } satisfies ExtensionRequest)) as ExtensionResponse;
+        const response = (await browser.runtime.sendMessage(request)) as ExtensionResponse;
         if (response.ok && overlayMode(response.status, true) === undefined) removeOverlay();
-        else if (!response.ok) view.note.textContent = response.error;
+        else if (!response.ok) showNote(view, response.error);
       } catch {
-        view.note.textContent = "Could not extend the allowance. Please try again.";
+        showNote(view, "Something went wrong. Please try again.");
       } finally {
         if (overlayHost?.isConnected) setButtonsDisabled(false);
       }
@@ -206,7 +245,7 @@ function showOverlay(status: StatusSnapshot, mode: OverlayMode): void {
   styles.applyStyle(host, styles.host);
   const view = buildView(mode, status);
   host.attachShadow({ mode: "closed" }).append(view.root);
-  wireExtensionButtons(view);
+  wireActionButtons(view);
   overlayHost = host;
 
   const attach = (): void => document.documentElement.append(host);

@@ -21,9 +21,9 @@ function tabTitle(state: TabTrackingState | undefined, status: StatusSnapshot): 
   if (status.blockAll) return "Screen Time: blocking everything";
   if (state?.tracked) {
     if (status.blockTracked) return "Screen Time: tracked sites blocked";
-    return status.blocked
-      ? "Screen Time: daily limit reached"
-      : `Screen Time: tracked, ${remainingMinutes(status)} min remaining`;
+    if (status.blocked) return "Screen Time: daily limit reached";
+    if (status.checkpointReached) return "Screen Time: checkpoint reached";
+    return `Screen Time: tracked, ${remainingMinutes(status)} min remaining`;
   }
   return state?.excluded ? "Screen Time: removed from tracking" : "Screen Time: not tracked";
 }
