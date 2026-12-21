@@ -6,7 +6,7 @@
     "build": "bun run scripts/build.ts && web-ext build --source-dir dist --overwrite-dest && bun fmt",
     "dev": "bun run scripts/build.ts --watch",
     "firefox": "bun run build && web-ext run --source-dir dist",
-    "test": "bun run lint && bun test",
+    "test": "bun lint && bun test",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
