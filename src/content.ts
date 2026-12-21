@@ -219,7 +219,7 @@ function wireActionButtons(view: OverlayView): void {
     for (const { button } of view.actions) button.disabled = disabled;
   };
   for (const { button, request } of view.actions) {
-    button.addEventListener("click", async () => {
+    const send = async (): Promise<void> => {
       setButtonsDisabled(true);
       try {
         const response = (await browser.runtime.sendMessage(request)) as ExtensionResponse;
@@ -230,7 +230,8 @@ function wireActionButtons(view: OverlayView): void {
       } finally {
         if (overlayHost?.isConnected) setButtonsDisabled(false);
       }
-    });
+    };
+    button.addEventListener("click", () => void send());
   }
 }
 

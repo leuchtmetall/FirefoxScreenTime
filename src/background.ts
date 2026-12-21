@@ -352,7 +352,7 @@ async function saveSettings(candidate: unknown): Promise<void> {
   if (checkpointChanged || endsAllowForToday) await saveUsage();
   const tabs = await browser.tabs.query({});
   await Promise.all(
-    tabs.map((tab) => (tab.id === undefined ? undefined : setTabState(tab.id, tab.url, false))),
+    tabs.flatMap((tab) => (tab.id === undefined ? [] : [setTabState(tab.id, tab.url, false)])),
   );
 }
 

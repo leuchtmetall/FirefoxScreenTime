@@ -29,7 +29,7 @@ export function validateSettings(candidate: unknown): Settings {
       `Checkpoint must be a whole number from 0 (off) to ${MAX_DAILY_LIMIT_MINUTES} minutes.`,
     );
   }
-  if (!Array.isArray(trackedHostnames)) throw new Error("Tracked hostnames must be a list.");
+  if (!isStringArray(trackedHostnames)) throw new Error("Tracked hostnames must be a list.");
   return {
     dailyLimitMinutes: limit,
     checkpointMinutes: checkpoint,
@@ -39,6 +39,10 @@ export function validateSettings(candidate: unknown): Settings {
       typeof startDayPaused === "boolean" ? startDayPaused : DEFAULT_SETTINGS.startDayPaused,
     limitMode: validLimitMode(limitMode, strictMode),
   };
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 /** Settings stored before superstrict mode existed had a `strictMode` flag instead of a mode. */
