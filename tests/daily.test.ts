@@ -5,6 +5,7 @@ import {
   allowedExtensions,
   checkpointAtMs,
   effectiveLimitMs,
+  extendUsage,
   freshDailyUsage,
   isCheckpointReached,
   isDailyBlocked,
@@ -82,6 +83,17 @@ describe("checkpoints", () => {
     ).toBe(false);
     const atLimit = { ...usage, checkpointBaseMs: 20 * minute, elapsedMs: 30 * minute };
     expect(isCheckpointReached(atLimit, settings)).toBe(false);
+  });
+
+  test("count anew from an extension, so none is reached right after it", () => {
+    // Limit and checkpoint coincide: without the reset, extending would uncover the checkpoint.
+    const atLimit = { ...usage, checkpointBaseMs: 20 * minute, elapsedMs: 30 * minute };
+    for (const duration of [5, 15, "rest-of-day"] as const) {
+      const extended = extendUsage(atLimit, duration);
+      expect(isDailyBlocked(extended, settings.dailyLimitMinutes)).toBe(false);
+      expect(isCheckpointReached(extended, settings)).toBe(false);
+      expect(checkpointAtMs(extended, settings.checkpointMinutes)).toBe(40 * minute);
+    }
   });
 
   test("cap accrual before the daily limit, also when blocking is disabled for today", () => {

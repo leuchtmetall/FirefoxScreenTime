@@ -14,7 +14,6 @@ import {
 import {
   DEFAULT_SETTINGS,
   ignore,
-  MS_PER_MINUTE,
   STORAGE_BLOCK_ALL_KEY,
   STORAGE_BLOCK_TRACKED_KEY,
   STORAGE_PENDING_MODE_KEY,
@@ -29,6 +28,7 @@ import {
   allowedExtensions,
   checkpointAtMs,
   effectiveLimitMs,
+  extendUsage,
   freshDailyUsage,
   isCheckpointReached,
   isDailyBlocked,
@@ -404,10 +404,7 @@ async function extend(durationMinutes: ExtendDuration): Promise<void> {
         : "Invalid extension duration.",
     );
   }
-  usage =
-    durationMinutes === "rest-of-day"
-      ? { ...usage, blockingDisabled: true }
-      : { ...usage, extraMs: usage.extraMs + durationMinutes * MS_PER_MINUTE };
+  usage = extendUsage(usage, durationMinutes);
   await saveUsage();
 }
 

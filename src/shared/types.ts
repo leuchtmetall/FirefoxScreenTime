@@ -23,7 +23,7 @@ export interface DailyUsage {
   elapsedMs: number;
   extraMs: number;
   blockingDisabled: boolean;
-  /** Elapsed time when the user last continued from a checkpoint; the next one is counted from here. */
+  /** Elapsed time from which the next checkpoint is counted, e.g. the last continue or extension. */
   checkpointBaseMs: number;
 }
 

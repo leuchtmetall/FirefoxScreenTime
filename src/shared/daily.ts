@@ -53,6 +53,14 @@ export function allowedExtensions(
   return usage.extraMs > 0 ? [] : [5];
 }
 
+/** Grants an extension; the next checkpoint is counted from here, so none shows up right after it. */
+export function extendUsage(usage: DailyUsage, duration: ExtendDuration): DailyUsage {
+  const extended = { ...usage, checkpointBaseMs: usage.elapsedMs };
+  return duration === "rest-of-day"
+    ? { ...extended, blockingDisabled: true }
+    : { ...extended, extraMs: usage.extraMs + duration * MS_PER_MINUTE };
+}
+
 type Allowance = { effectiveLimitMs: number; usage: Pick<DailyUsage, "elapsedMs"> };
 
 export function remainingMs(status: Allowance): number {
