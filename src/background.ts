@@ -477,7 +477,7 @@ browser.idle.onStateChanged.addListener((state) => {
   );
 });
 
-browser.alarms.create(CHECKPOINT_ALARM, { periodInMinutes: 0.25 });
+void browser.alarms.create(CHECKPOINT_ALARM, { periodInMinutes: 0.25 });
 browser.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === CHECKPOINT_ALARM) queueTask(checkpoint);
 });
