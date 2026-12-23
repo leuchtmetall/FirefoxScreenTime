@@ -333,7 +333,10 @@ async function saveSettings(candidate: unknown): Promise<void> {
   const next = validateSettings(candidate);
   const violation = superstrictViolation(settings, next);
   if (violation) throw new Error(violation);
-  const checkpointChanged = next.checkpointMinutes !== settings.checkpointMinutes;
+  const limitLifted =
+    isDailyBlocked(usage, settings.dailyLimitMinutes) &&
+    !isDailyBlocked(usage, next.dailyLimitMinutes);
+  const restartCheckpoint = limitLifted || next.checkpointMinutes !== settings.checkpointMinutes;
   // Superstrict mode can't be left on the day it is on: a switch away is deferred to the next day.
   if (settings.limitMode === "superstrict") {
     pendingLimitMode = next.limitMode === "superstrict" ? undefined : next.limitMode;
@@ -344,12 +347,13 @@ async function saveSettings(candidate: unknown): Promise<void> {
   }
   await browser.storage.local.set({ [STORAGE_SETTINGS_KEY]: settings });
   await savePendingMode();
-  // A changed checkpoint counts from now, so turning it on never pauses straight away.
-  if (checkpointChanged) usage = { ...usage, checkpointBaseMs: usage.elapsedMs };
+  // A changed checkpoint counts from now, so turning it on never pauses straight away. The same goes
+  // for raising a reached limit, which would otherwise uncover a checkpoint that is already due.
+  if (restartCheckpoint) usage = { ...usage, checkpointBaseMs: usage.elapsedMs };
   // Strict modes have no "allow for today", so one granted earlier in regular mode ends here.
   const endsAllowForToday = isStrict(settings.limitMode) && usage.blockingDisabled;
   if (endsAllowForToday) usage = { ...usage, blockingDisabled: false };
-  if (checkpointChanged || endsAllowForToday) await saveUsage();
+  if (restartCheckpoint || endsAllowForToday) await saveUsage();
   const tabs = await browser.tabs.query({});
   await Promise.all(
     tabs.flatMap((tab) => (tab.id === undefined ? [] : [setTabState(tab.id, tab.url, false)])),
